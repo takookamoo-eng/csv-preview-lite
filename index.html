@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="CSVやタブ区切りテキストの先頭200行をブラウザ内だけで安全にプレビュー。アップロード不要、登録不要。">
+<title>CSVプレビュー｜無料・端末内で確認</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#182438;background:#f5f7fc}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:980px;margin:auto;padding:24px 16px}
+header{background:#153b72;color:#fff;padding:20px 16px}header h1{margin:0 auto;max-width:948px;font-size:1.65rem}
+.card{background:#fff;border:1px solid #d7dfed;border-radius:14px;padding:18px;margin-top:18px;box-shadow:0 3px 12px #1824380a}
+input,select,textarea{max-width:100%;font-size:1rem;padding:12px}textarea{width:100%;resize:vertical;line-height:1.5}.sort-controls{display:flex;flex-wrap:wrap;gap:12px;margin:4px 0 12px}.sort-controls label{flex:1 1 180px}#filter{width:100%;margin-bottom:12px}label{font-weight:700;display:block;margin-bottom:10px}
+.small{font-size:.9rem;color:#465569;line-height:1.65}.table-scroll{max-width:100%;overflow:auto;border:1px solid #d7dfed;border-radius:8px}
+table{border-collapse:collapse;min-width:100%;font-size:.92rem}th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #e3e8f0;max-width:320px;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#eaf1fc;position:sticky;top:0}
+.status{min-height:1.6em;font-weight:600}#dropzone{border:2px dashed #7a94bd;border-radius:10px;padding:18px;margin:14px 0 0;text-align:center;cursor:pointer;background:#f5f8ff}#dropzone.drag-over,#dropzone:focus-visible{outline:3px solid #174da1;outline-offset:2px;background:#eaf1fc}a{color:#174da1}footer{margin:28px 0;font-size:.85rem;color:#465569}
+</style></head><body><header><h1>CSVプレビュー</h1></header><main class="wrap">
+<section class="card"><h2>ファイルを選んで中身を確認</h2><p class="small">CSV/TSVの先頭200行を表示します。ファイルは端末内で読み取り、外部に送信しません。最大1MB、UTF-8・Shift_JIS（Excelの日本語CSVなど）に対応。列数は50列まで。文字化けする場合は文字コードを切り替えてください。</p>
+<label for="file">CSVまたはTSVファイル</label><input type="file" id="file" accept=".csv,.tsv,text/csv,text/tab-separated-values">
+<label for="paste" style="margin-top:12px">CSV/TSVテキストを直接貼り付け</label><textarea id="paste" rows="5" maxlength="1048576" placeholder="名前,金額&#10;商品A,1200" aria-describedby="paste-help"></textarea><button id="paste-preview" type="button" style="padding:10px 14px;cursor:pointer">貼り付けたテキストをプレビュー</button><p id="paste-help" class="small">ファイルがなくても確認できます。貼り付けた内容はこの端末内で処理し、外部へ送信しません（UTF-8、最大1MB）。</p><label for="encoding" style="margin-top:12px">文字コード</label><select id="encoding" aria-label="CSVの文字コード"><option value="utf-8">UTF-8（標準）</option><option value="shift_jis">Shift_JIS（Excelの日本語CSV）</option></select>
+<div id="dropzone" role="button" tabindex="0" aria-label="CSVまたはTSVファイルをドロップ、またはEnterキーでファイルを選択">ここにCSV/TSVファイルをドラッグ＆ドロップ<br><span class="small">クリックまたはEnterキーでも選べます（1ファイルのみ）</span></div>
+<p id="status" class="status" role="status" aria-live="polite">ファイルを選択してください。</p></section>
+<section class="card" id="result" hidden><h2>プレビュー結果</h2><p id="summary" class="small"></p><p id="structure-warnings" class="status" role="status" hidden></p><label for="filter">表示中の行を検索（空白区切りで複数語）</label><input id="filter" type="search" placeholder="例：東京 10月" autocomplete="off"><label for="search-column">検索する列</label><select id="search-column" aria-label="検索対象の列"><option value="">すべての列</option></select><label for="only-incomplete" style="font-weight:500"><input id="only-incomplete" type="checkbox"> 空欄を含む行だけ表示（先頭200行内）</label><label for="only-duplicates" style="font-weight:500"><input id="only-duplicates" type="checkbox"> 同じ内容が重複する行だけ表示（先頭200行内・完全一致）</label><label for="dedupe" style="font-weight:500"><input id="dedupe" type="checkbox"> 重複行を1件にまとめる（表示・CSV保存）</label><div class="sort-controls"><label for="sort-column">並べ替える列<select id="sort-column"><option value="">元の順番</option></select></label><label for="sort-direction">並び順<select id="sort-direction"><option value="asc">昇順（小さい順）</option><option value="desc">降順（大きい順）</option></select></label></div><div style="display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px"><button id="download" type="button" style="padding:10px 14px;cursor:pointer">表示中の行をCSV保存</button><button id="reset-view" type="button" style="padding:10px 14px;cursor:pointer">検索・絞り込み・並べ替えを解除</button></div><div class="table-scroll"><table id="table"><thead></thead><tbody></tbody></table></div><details id="quality" style="margin:14px 0"><summary style="cursor:pointer;font-weight:700">列ごとの空欄数を確認（表示中の行）</summary><ul id="quality-list" class="small"></ul></details><p class="small">検索・絞り込み・並べ替えは解除ボタンで元の表示に戻せます。全列/列指定検索・空欄/重複フィルター・重複行を1件にまとめる機能・列の並べ替えは読み込んだ先頭200行だけに適用されます。重複は全列の文字列が完全一致する行を最初の出現行も含めて表示します。空欄は並び順に関係なく末尾に表示します。表の左端には元CSVの論理行番号（見出しが1行目、改行を含むセルも1レコード）を表示します。検索・並べ替え後も元の番号を保持し、保存CSVには番号列を追加しません。プレビューは表示専用です。CSV保存は現在の検索結果と見出しだけをUTF-8 BOM形式で端末に作成します。表計算で数式になり得る先頭文字は安全のため文字列化するので、元CSVと完全同一にはなりません。先頭行を見出しとして扱います。</p></section>
+<footer>無料・登録不要・広告/解析タグなし。CSVの内容はサーバーに保存されません。</footer></main>
+<script src="csv.js"></script><script>
+'use strict';
+const input = document.getElementById('file');
+const encoding = document.getElementById('encoding');
+const pasteInput = document.getElementById('paste');
+const pastePreview = document.getElementById('paste-preview');
+const dropzone = document.getElementById('dropzone');
+const status = document.getElementById('status');
+const result = document.getElementById('result');
+const summary = document.getElementById('summary');
+const table = document.getElementById('table');
+const filter = document.getElementById('filter');
+const searchColumn = document.getElementById('search-column');
+const onlyIncomplete = document.getElementById('only-incomplete');
+const onlyDuplicates = document.getElementById('only-duplicates');
+const dedupe = document.getElementById('dedupe');
+const sortColumn = document.getElementById('sort-column');
+const sortDirection = document.getElementById('sort-direction');
+const download = document.getElementById('download');
+const resetView = document.getElementById('reset-view');
+const qualityList = document.getElementById('quality-list');
+const structureWarnings = document.getElementById('structure-warnings');
+let currentRows = [], currentHeaders = [], currentTruncated = false, currentDelimiter = ',';
+let sourceRecordNumbers = new WeakMap(); // logical CSV record numbers, header = 1
+let generation = 0;
+let currentFile = null;
+let pastedFile = null;
+function visibleRows() {
+  const source = onlyDuplicates.checked ? CsvPreview.filterDuplicateRows(currentHeaders, currentRows) : currentRows;
+  const searched = CsvPreview.filterRecords(source, filter.value, searchColumn.value === '' ? null : Number(searchColumn.value));
+  const filtered = onlyIncomplete.checked ? CsvPreview.filterIncompleteRows(currentHeaders, searched) : searched;
+  const unique = dedupe.checked ? CsvPreview.dedupeRecords(currentHeaders, filtered) : filtered;
+  return sortColumn.value === '' ? unique : CsvPreview.sortRecords(unique, Number(sortColumn.value), sortDirection.value);
+}
+function renderFiltered() {
+  const records = visibleRows();
+  table.tBodies[0].replaceChildren();
+  for (const cells of records) {
+    const tr = document.createElement('tr');
+    const numberCell = document.createElement('th');
+    numberCell.scope = 'row';
+    numberCell.textContent = String(sourceRecordNumbers.get(cells));
+    tr.append(numberCell);
+    for (let col = 0; col < currentHeaders.length; col++) {
+      const td = document.createElement('td');
+      td.textContent = (cells[col] || '').slice(0, 200);
+      tr.append(td);
+    }
+    table.tBodies[0].append(tr);
+  }
+  summary.textContent = `データ列数: ${currentHeaders.length} / 表示データ: ${records.length}行（読込 ${currentRows.length}行）${currentTruncated ? '（続きは省略）' : ''} / 区切り: ${currentDelimiter === '\t' ? 'タブ' : 'カンマ'}`;
+  qualityList.replaceChildren();
+  const stats = CsvPreview.columnStats(currentHeaders, records);
+  stats.forEach((stat, index) => {
+    const item = document.createElement('li');
+    item.textContent = `${stat.name || '(見出しなし)'}（列${index + 1}）：空欄${stat.blank}件 / 入力あり${stat.filled}件`;
+    qualityList.append(item);
+  });
+}
+filter.addEventListener('input', renderFiltered);
+searchColumn.addEventListener('change', renderFiltered);
+onlyIncomplete.addEventListener('change', renderFiltered);
+onlyDuplicates.addEventListener('change', renderFiltered);
+dedupe.addEventListener('change', renderFiltered);
+sortColumn.addEventListener('change', renderFiltered);
+sortDirection.addEventListener('change', renderFiltered);
+resetView.addEventListener('click', () => {
+  if (result.hidden) return;
+  filter.value = '';
+  searchColumn.value = '';
+  onlyIncomplete.checked = false;
+  onlyDuplicates.checked = false;
+  dedupe.checked = false;
+  sortColumn.value = '';
+  sortDirection.value = 'asc';
+  renderFiltered();
+  status.textContent = '検索・絞り込み・並べ替えを解除しました。';
+});
+download.addEventListener('click', () => {
+  if (result.hidden || !currentHeaders.length) return;
+  let url = null;
+  try {
+    const rows = visibleRows();
+    const csv = CsvPreview.serializeCsv(currentHeaders, rows);
+    url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'csv-preview-filtered.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    const completedUrl = url;
+    setTimeout(() => URL.revokeObjectURL(completedUrl), 1000);
+    status.textContent = '検索結果のCSV保存を開始しました。';
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    status.textContent = 'CSVを保存できませんでした。ブラウザの保存設定をご確認ください。';
+  }
+});
+async function loadFile(file) {
+  const token = ++generation;
+  currentFile = file || null;
+  result.hidden = true;
+  structureWarnings.hidden = true;
+  structureWarnings.textContent = '';
+  currentRows = []; currentHeaders = []; sourceRecordNumbers = new WeakMap(); filter.value = ''; onlyIncomplete.checked = false; onlyDuplicates.checked = false; dedupe.checked = false;
+  sortColumn.replaceChildren(); searchColumn.replaceChildren();
+  const allColumns = document.createElement('option');
+  allColumns.value = ''; allColumns.textContent = 'すべての列'; searchColumn.append(allColumns);
+  searchColumn.value = '';
+  const defaultSort = document.createElement('option');
+  defaultSort.value = ''; defaultSort.textContent = '元の順番'; sortColumn.append(defaultSort);
+  sortColumn.value = ''; sortDirection.value = 'asc';
+  table.tHead.replaceChildren(); table.tBodies[0].replaceChildren(); qualityList.replaceChildren();
+  if (!file) { status.textContent = 'ファイルを選択してください。'; return; }
+  if (file.size > 1024 * 1024) { status.textContent = '1MBを超えるファイルは読み込めません。'; return; }
+  if (!/\.(csv|tsv)$/i.test(file.name)) { status.textContent = 'CSV/TSV形式を選択してください。'; return; }
+  status.textContent = '読み込み中…';
+  try {
+    const bytes = await file.arrayBuffer();
+    if (token !== generation) return;
+    const content = new TextDecoder(encoding.value, { fatal: true }).decode(bytes);
+    const parsed = CsvPreview.parseDelimited(content);
+    if (!parsed.rows.length) { status.textContent = 'ファイルが空です。'; return; }
+    const [headers, ...records] = parsed.rows;
+    const audit = CsvPreview.auditStructure(headers, records);
+    if (audit.extraRows) {
+      status.textContent = `読込を中止しました。CSVの${audit.firstExtraRow}行目に見出し(${headers.length}列)より多い列があります。余分なデータを黙って捨てないため、元ファイルの列数を確認してください。`;
+      return;
+    }
+    const warnings = [];
+    if (audit.emptyHeaders) warnings.push(`空の見出し ${audit.emptyHeaders}列`);
+    if (audit.duplicateHeaders) warnings.push(`重複する見出し ${audit.duplicateHeaders}列（全角半角・英字大小を正規化）`);
+    if (audit.shortRows) warnings.push(`列が不足する行 ${audit.shortRows}件（CSV保存時は空欄を補います）`);
+    if (warnings.length) {
+      structureWarnings.textContent = 'CSVの構造に注意: ' + warnings.join(' / ');
+      structureWarnings.hidden = false;
+    }
+    headers.forEach((name, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = `列${index + 1}：${name.slice(0, 60) || '(見出しなし)'}`;
+      sortColumn.append(option);
+      const searchOption = document.createElement('option');
+      searchOption.value = String(index);
+      searchOption.textContent = `列${index + 1}：${name.slice(0, 60) || '(見出しなし)'}`;
+      searchColumn.append(searchOption);
+    });
+    const headRow = document.createElement('tr');
+    const sourceHeader = document.createElement('th');
+    sourceHeader.scope = 'col'; sourceHeader.textContent = '元の行番号';
+    headRow.append(sourceHeader);
+    for (const name of headers) { const th = document.createElement('th'); th.scope = 'col'; th.textContent = name.slice(0, 200); headRow.append(th); }
+    table.tHead.append(headRow);
+    currentHeaders = headers; currentRows = records;
+    records.forEach((row, index) => sourceRecordNumbers.set(row, index + 2));
+    currentTruncated = parsed.truncated; currentDelimiter = parsed.delimiter;
+    renderFiltered();
+    status.textContent = '読み込み完了。'; result.hidden = false;
+  } catch (error) {
+    if (token === generation) status.textContent = error instanceof TypeError ? '文字コードが一致しません。UTF-8またはShift_JISを選び直してください。' : '読み込みに失敗しました: ' + error.message;
+  }
+}
+pastePreview.addEventListener('click', () => {
+  const content = pasteInput.value;
+  if (!content.trim()) { status.textContent = '貼り付けるCSV/TSVテキストを入力してください。'; return; }
+  const bytes = new TextEncoder().encode(content);
+  if (bytes.byteLength > 1024 * 1024) { status.textContent = '1MBを超えるテキストは読み込めません。'; return; }
+  input.value = '';
+  encoding.value = 'utf-8';
+  pastedFile = new File([bytes], 'pasted.csv', { type: 'text/csv' });
+  void loadFile(pastedFile);
+});
+input.addEventListener('change', () => { pastedFile = null; void loadFile(input.files && input.files[0]); });
+encoding.addEventListener('change', () => {
+  if (currentFile && currentFile !== pastedFile) void loadFile(currentFile);
+  else if (pastedFile) encoding.value = 'utf-8';
+});
+dropzone.addEventListener('click', () => input.click());
+dropzone.addEventListener('keydown', event => {
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); input.click(); }
+});
+for (const type of ['dragenter', 'dragover']) {
+  dropzone.addEventListener(type, event => { event.preventDefault(); dropzone.classList.add('drag-over'); });
+}
+dropzone.addEventListener('dragleave', event => { event.preventDefault(); dropzone.classList.remove('drag-over'); });
+dropzone.addEventListener('drop', event => {
+  event.preventDefault(); dropzone.classList.remove('drag-over');
+  const files = event.dataTransfer && event.dataTransfer.files;
+  input.value = '';
+  pastedFile = null;
+  if (!files || files.length !== 1) {
+    void loadFile(null);
+    status.textContent = 'CSV/TSVファイルを1つだけドロップしてください。';
+    return;
+  }
+  void loadFile(files[0]);
+});
+</script></body></html>
